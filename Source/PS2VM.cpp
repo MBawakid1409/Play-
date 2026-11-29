@@ -724,7 +724,7 @@ void CPS2VM::UpdateEe()
 	{
 		int executed = 0;
 		{
-			PerfCounters::CScopedTimer eeTimer(PerfCounters::eeCpuNs);
+			PerfCounters::CZoneScope eeZone(PerfCounters::ZONE_EE);
 			executed = m_ee->ExecuteCpu(m_singleStepEe ? 1 : m_eeExecutionTicks);
 		}
 		if(m_ee->IsCpuIdle())
@@ -737,17 +737,20 @@ void CPS2VM::UpdateEe()
 		PerfCounters::eeGuestTotalTicks += executed;
 
 		{
-			PerfCounters::CScopedTimer vu0Timer(PerfCounters::vu0Ns);
+			PerfCounters::CZoneScope vu0Zone(PerfCounters::ZONE_VU0);
 			m_ee->m_vpu0->Execute(m_singleStepVu0 ? 1 : executed);
 		}
 		{
-			PerfCounters::CScopedTimer vu1Timer(PerfCounters::vu1Ns);
+			PerfCounters::CZoneScope vu1Zone(PerfCounters::ZONE_VU1);
 			m_ee->m_vpu1->Execute(m_singleStepVu1 ? 1 : executed);
 		}
 
 		m_eeExecutionTicks -= executed;
 		m_spuUpdateTicks -= (static_cast<int64>(executed) << SPU_UPDATE_TICKS_PRECISION);
-		m_ee->CountTicks(executed);
+		{
+			PerfCounters::CZoneScope devicesZone(PerfCounters::ZONE_DEVICES);
+			m_ee->CountTicks(executed);
+		}
 		m_hblankTicks -= executed;
 		m_vblankTicks -= executed;
 
@@ -768,7 +771,7 @@ void CPS2VM::UpdateIop()
 	{
 		int executed = 0;
 		{
-			PerfCounters::CScopedTimer iopTimer(PerfCounters::iopNs);
+			PerfCounters::CZoneScope iopZone(PerfCounters::ZONE_IOP);
 			executed = m_iop->ExecuteCpu(m_singleStepIop ? 1 : m_iopExecutionTicks);
 		}
 		if(m_iop->IsCpuIdle())
@@ -779,7 +782,10 @@ void CPS2VM::UpdateIop()
 		m_cpuUtilisation.iopTotalTicks += executed;
 
 		m_iopExecutionTicks -= executed;
-		m_iop->CountTicks(executed);
+		{
+			PerfCounters::CZoneScope devicesZone(PerfCounters::ZONE_DEVICES);
+			m_iop->CountTicks(executed);
+		}
 
 #ifdef DEBUGGER_INCLUDED
 		if(m_singleStepIop) break;
@@ -794,7 +800,7 @@ void CPS2VM::UpdateSpu()
 	CProfilerZone profilerZone(m_spuProfilerZone);
 #endif
 
-	PerfCounters::CScopedTimer spuTimer(PerfCounters::spuNs);
+	PerfCounters::CZoneScope spuZone(PerfCounters::ZONE_SPU);
 
 	unsigned int blockOffset = (BLOCK_SIZE * m_currentSpuBlock);
 	int16* samplesSpu0 = m_samples + blockOffset;

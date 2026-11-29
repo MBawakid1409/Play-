@@ -8,6 +8,7 @@
 #include "Vif.h"
 #include "Vif1.h"
 #include "GIF.h"
+#include "../PerfCounters.h"
 
 #define LOG_NAME ("ee_vpu")
 
@@ -51,7 +52,10 @@ void CVpu::Execute(int32 quota)
 	CProfilerZone profilerZone(m_vuProfilerZone);
 #endif
 
-	m_ctx->m_executor->Execute(quota);
+	{
+		PerfCounters::CZoneScope vuZone((m_number == 0) ? PerfCounters::ZONE_VU0 : PerfCounters::ZONE_VU1);
+		m_ctx->m_executor->Execute(quota);
+	}
 	switch(m_ctx->m_State.nHasException)
 	{
 	case MIPS_EXCEPTION_VU_EBIT:
