@@ -1010,9 +1010,7 @@ void CPresent::UpdateBackbufferUpscaled(uint32 imageIndex, const SWAPCHAIN_SEMAP
 		submitInfo.pCommandBuffers = &commandBuffer;
 		result = m_context->device.vkQueueSubmit(m_context->queue, 1, &submitInfo, frameCommandBuffer.execCompleteFence);
 		CHECKVULKANERROR(result);
-
-		result = m_context->device.vkWaitForFences(m_context->device, 1, &frameCommandBuffer.execCompleteFence, VK_TRUE, UINT64_MAX);
-		CHECKVULKANERROR(result);
+		//No CPU wait here: the upscaler submits its work on the same queue, after this submission.
 	}
 
 	//Pass 2: Upscale
@@ -1020,7 +1018,7 @@ void CPresent::UpdateBackbufferUpscaled(uint32 imageIndex, const SWAPCHAIN_SEMAP
 	if(outputWidth >= inputWidth && outputHeight >= inputHeight)
 	{
 		PrepareUpscaleOutput(outputWidth, outputHeight);
-		upscaled = m_context->presentUpscaler->Upscale(m_context->device, m_context->instance->vkGetDeviceProcAddr,
+		upscaled = m_context->presentUpscaler->Upscale(m_context->device, m_context->queue, m_context->instance->vkGetDeviceProcAddr,
 		                                               m_upscaleInputImage, m_context->surfaceFormat.format, inputWidth, inputHeight,
 		                                               m_upscaleOutputImage, m_upscaleOutputFormat, outputWidth, outputHeight);
 	}

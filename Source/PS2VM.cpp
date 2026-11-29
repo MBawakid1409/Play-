@@ -7,6 +7,7 @@
 #include "make_unique.h"
 #include "string_format.h"
 #include "PS2VM.h"
+#include "PerfCounters.h"
 #include "PS2VM_Preferences.h"
 #include "ee/PS2OS.h"
 #include "ee/EeExecutor.h"
@@ -953,6 +954,7 @@ void CPS2VM::EmuThread()
 #ifdef PROFILE
 							CProfilerZone profilerZone(m_gsSyncProfilerZone);
 #endif
+							PerfCounters::CScopedTimer gsSyncTimer(PerfCounters::eeGsSyncWaitNs);
 							m_ee->m_gs->SetVBlank();
 						}
 
@@ -979,7 +981,10 @@ void CPS2VM::EmuThread()
 						{
 							m_ee->m_gs->ResetVBlank();
 						}
-						m_frameLimiter.EndFrame();
+						{
+							PerfCounters::CScopedTimer limiterTimer(PerfCounters::eeLimiterWaitNs);
+							m_frameLimiter.EndFrame();
+						}
 						m_frameLimiter.BeginFrame();
 					}
 				}

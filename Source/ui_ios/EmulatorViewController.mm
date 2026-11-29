@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <chrono>
 #include "PathUtils.h"
 #import "EmulatorViewController.h"
 #import "SaveStateViewController.h"
@@ -16,9 +18,11 @@
 #include "PH_Generic.h"
 #include "sound/SH_OpenAL/SH_OpenAL.h"
 #include "../ui_shared/StatsManager.h"
+#include "../PerfCounters.h"
 
 CPS2VM* g_virtualMachine = nullptr;
 CGSHandler::NewFrameEvent::Connection g_gsNewFrameConnection;
+static std::chrono::steady_clock::time_point g_lastPerfSampleTime;
 #ifdef PROFILE
 CPS2VM::NewFrameEvent::Connection g_newFrameConnection;
 #endif
@@ -331,7 +335,16 @@ CPS2VM::NewFrameEvent::Connection g_newFrameConnection;
 {
 	self.fpsCounterLabel = [[UILabel alloc] initWithFrame:screenBounds];
 	self.fpsCounterLabel.textColor = [UIColor whiteColor];
+	self.fpsCounterLabel.font = [UIFont monospacedDigitSystemFontOfSize:13.f weight:UIFontWeightSemibold];
+	self.fpsCounterLabel.backgroundColor = [UIColor colorWithWhite:0.f alpha:0.45f];
+	self.fpsCounterLabel.numberOfLines = 0;
 	[self.view addSubview:self.fpsCounterLabel];
+
+	//Reset host perf counters
+	PerfCounters::eeLimiterWaitNs.exchange(0);
+	PerfCounters::eeGsSyncWaitNs.exchange(0);
+	PerfCounters::gsIdleNs.exchange(0);
+	g_lastPerfSampleTime = std::chrono::steady_clock::now();
 
 #ifdef PROFILE
 	self.profilerStatsLabel = [[UILabel alloc] initWithFrame:screenBounds];
@@ -353,7 +366,30 @@ CPS2VM::NewFrameEvent::Connection g_newFrameConnection;
 	uint32 drawCallCount = CStatsManager::GetInstance().GetDrawCalls();
 	uint32 frames = CStatsManager::GetInstance().GetFrames();
 	uint32 dcpf = (frames != 0) ? (drawCallCount / frames) : 0;
-	self.fpsCounterLabel.text = [NSString stringWithFormat:@"%d f/s, %d dc/f", frames, dcpf];
+	//Host thread load (percent of wall time)
+	auto now = std::chrono::steady_clock::now();
+	double elapsedNs = static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(now - g_lastPerfSampleTime).count());
+	g_lastPerfSampleTime = now;
+	double limiterNs = static_cast<double>(PerfCounters::eeLimiterWaitNs.exchange(0));
+	double gsSyncNs = static_cast<double>(PerfCounters::eeGsSyncWaitNs.exchange(0));
+	double gsIdleNs = static_cast<double>(PerfCounters::gsIdleNs.exchange(0));
+	auto toPercent = [elapsedNs](double value) {
+		if(elapsedNs <= 0) return 0;
+		return std::clamp(static_cast<int>(value * 100.0 / elapsedNs + 0.5), 0, 100);
+	};
+	int eeBusy = 100 - toPercent(limiterNs + gsSyncNs);
+	int eeWaitGs = toPercent(gsSyncNs);
+	int gsBusy = 100 - toPercent(gsIdleNs);
+
+	NSString* text = [NSString stringWithFormat:@" %d f/s, %d dc/f \n EE thread: %d%% busy (waiting GS %d%%) \n GS thread: %d%% busy ",
+	                                            frames, dcpf, eeBusy, eeWaitGs, gsBusy];
+#ifdef HAS_GSH_VULKAN
+	if(CAppConfig::GetInstance().GetPreferenceInteger(PREFERENCE_VIDEO_GS_HANDLER) == PREFERENCE_VALUE_VIDEO_GS_HANDLER_VULKAN)
+	{
+		text = [text stringByAppendingFormat:@"\n MetalFX: %s ", MetalFXUpscaler_GetStatusString()];
+	}
+#endif
+	self.fpsCounterLabel.text = text;
 	[self.fpsCounterLabel sizeToFit];
 #ifdef PROFILE
 	self.profilerStatsLabel.text = [NSString stringWithUTF8String:CStatsManager::GetInstance().GetProfilingInfo().c_str()];

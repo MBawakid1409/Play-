@@ -8,6 +8,7 @@
 #include "../FrameDump.h"
 #include "../ee/INTC.h"
 #include "GSHandler.h"
+#include "../PerfCounters.h"
 #include "GsPixelFormats.h"
 #include "string_format.h"
 #include "ThreadUtils.h"
@@ -2175,7 +2176,10 @@ void CGSHandler::ThreadProc()
 {
 	while(!m_threadDone)
 	{
-		m_mailBox.WaitForCall();
+		{
+			PerfCounters::CScopedTimer idleTimer(PerfCounters::gsIdleNs);
+			m_mailBox.WaitForCall();
+		}
 		while(m_mailBox.IsPending())
 		{
 			m_mailBox.ReceiveCall();

@@ -17,8 +17,10 @@
 namespace GSH_Vulkan
 {
 	//Optional hook used to upscale the final presented frame with a platform specific
-	//upscaler (ex.: MetalFX on Apple platforms). Upscale is called while the GPU is idle
-	//with respect to the input/output images (both in VK_IMAGE_LAYOUT_GENERAL).
+	//upscaler (ex.: MetalFX on Apple platforms). Upscale is called after the input image
+	//rendering has been submitted to the queue. The upscaler must submit its work on the
+	//same queue (in order) so that no CPU synchronization is needed. Both images are in
+	//VK_IMAGE_LAYOUT_GENERAL.
 	class IPresentUpscaler
 	{
 	public:
@@ -34,7 +36,7 @@ namespace GSH_Vulkan
 		}
 
 		//Returns false if upscaling failed (caller will fallback to bilinear scaling)
-		virtual bool Upscale(VkDevice, PFN_vkGetDeviceProcAddr,
+		virtual bool Upscale(VkDevice, VkQueue, PFN_vkGetDeviceProcAddr,
 		                     VkImage inputImage, VkFormat inputFormat, uint32 inputWidth, uint32 inputHeight,
 		                     VkImage outputImage, VkFormat outputFormat, uint32 outputWidth, uint32 outputHeight) = 0;
 	};

@@ -60,7 +60,7 @@ public:
 		return true;
 	}
 
-	bool Upscale(VkDevice device, PFN_vkGetDeviceProcAddr getDeviceProcAddr,
+	bool Upscale(VkDevice device, VkQueue queue, PFN_vkGetDeviceProcAddr getDeviceProcAddr,
 	             VkImage inputImage, VkFormat, uint32 inputWidth, uint32 inputHeight,
 	             VkImage outputImage, VkFormat, uint32 outputWidth, uint32 outputHeight) override
 	{
@@ -68,7 +68,7 @@ public:
 		{
 			@autoreleasepool
 			{
-				return UpscaleImpl(device, getDeviceProcAddr, inputImage, inputWidth, inputHeight, outputImage, outputWidth, outputHeight);
+				return UpscaleImpl(device, queue, getDeviceProcAddr, inputImage, inputWidth, inputHeight, outputImage, outputWidth, outputHeight);
 			}
 		}
 		else
@@ -96,7 +96,7 @@ private:
 	}
 
 	API_AVAILABLE(ios(16.0))
-	bool UpscaleImpl(VkDevice device, PFN_vkGetDeviceProcAddr getDeviceProcAddr,
+	bool UpscaleImpl(VkDevice device, VkQueue queue, PFN_vkGetDeviceProcAddr getDeviceProcAddr,
 	                 VkImage inputImage, uint32 inputWidth, uint32 inputHeight,
 	                 VkImage outputImage, uint32 outputWidth, uint32 outputHeight)
 	{
@@ -125,8 +125,31 @@ private:
 		if(m_device != mtlDevice)
 		{
 			m_device = mtlDevice;
-			m_commandQueue = [mtlDevice newCommandQueue];
 			m_scalerObject = nil;
+		}
+
+		//Use the same MTLCommandQueue as MoltenVK's VkQueue: Metal executes command buffers of a
+		//queue in commit order and tracks texture hazards between them, so no CPU wait is needed.
+		if(m_vkQueue != queue || m_commandQueue == nil)
+		{
+			VkExportMetalCommandQueueInfoEXT queueInfo = {};
+			queueInfo.sType = VK_STRUCTURE_TYPE_EXPORT_METAL_COMMAND_QUEUE_INFO_EXT;
+			queueInfo.queue = queue;
+
+			VkExportMetalObjectsInfoEXT objectsInfo = {};
+			objectsInfo.sType = VK_STRUCTURE_TYPE_EXPORT_METAL_OBJECTS_INFO_EXT;
+			objectsInfo.pNext = &queueInfo;
+
+			m_vkExportMetalObjectsEXT(device, &objectsInfo);
+			m_commandQueue = queueInfo.mtlCommandQueue;
+			m_vkQueue = queue;
+			if(m_commandQueue == nil)
+			{
+				NSLog(@"MetalFX: Failed to get Metal command queue from Vulkan queue.");
+				MetalFXUpscaler_SetStatus(METALFX_STATUS_ERROR);
+				m_permanentlyFailed = true;
+				return false;
+			}
 		}
 
 		id<MTLFXSpatialScaler> m_scaler = m_scalerObject;
@@ -197,17 +220,19 @@ private:
 		id<MTLCommandBuffer> commandBuffer = [m_commandQueue commandBuffer];
 		commandBuffer.label = @"Play! MetalFX";
 		[m_scaler encodeToCommandBuffer:commandBuffer];
+		[commandBuffer addCompletedHandler:^(id<MTLCommandBuffer> completedBuffer) {
+		  if(completedBuffer.status == MTLCommandBufferStatusError)
+		  {
+			  NSLog(@"MetalFX: Command buffer failed: %@", completedBuffer.error);
+			  MetalFXUpscaler_SetStatus(METALFX_STATUS_ERROR);
+		  }
+		}];
 		[commandBuffer commit];
-		[commandBuffer waitUntilCompleted];
 
-		if(commandBuffer.status != MTLCommandBufferStatusCompleted)
+		if(MetalFXUpscaler_GetStatus() != METALFX_STATUS_ERROR)
 		{
-			NSLog(@"MetalFX: Command buffer failed: %@", commandBuffer.error);
-			MetalFXUpscaler_SetStatus(METALFX_STATUS_ERROR);
-			return false;
+			MetalFXUpscaler_SetStatus(METALFX_STATUS_ACTIVE);
 		}
-
-		MetalFXUpscaler_SetStatus(METALFX_STATUS_ACTIVE);
 		return true;
 	}
 
@@ -216,6 +241,7 @@ private:
 
 	id<MTLDevice> m_device = nil;
 	id<MTLCommandQueue> m_commandQueue = nil;
+	VkQueue m_vkQueue = VK_NULL_HANDLE;
 	id m_scalerObject = nil; //id<MTLFXSpatialScaler>, kept untyped to avoid availability issues on iOS < 16
 	uint32 m_scalerInputWidth = 0;
 	uint32 m_scalerInputHeight = 0;

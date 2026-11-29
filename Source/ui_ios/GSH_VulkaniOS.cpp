@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include <cassert>
 #include "GSH_VulkaniOS.h"
 #include "vulkan/Loader.h"
@@ -15,6 +16,10 @@ CGSHandler::FactoryFunction CGSH_VulkaniOS::GetFactoryFunction(CAMetalLayer* lay
 
 void CGSH_VulkaniOS::InitializeImpl()
 {
+	//Make sure MoltenVK commits Metal command buffers on vkQueueSubmit's thread, in call order.
+	//The MetalFX upscaler relies on this ordering (it commits on the same MTLCommandQueue).
+	setenv("MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS", "1", 0);
+
 	m_instance = CreateInstance(true);
 
 	VkIOSSurfaceCreateInfoMVK surfaceCreateInfo = {};
