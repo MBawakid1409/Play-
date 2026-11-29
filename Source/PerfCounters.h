@@ -15,6 +15,18 @@ namespace PerfCounters
 	//Time the GS thread spent idle waiting for work
 	inline std::atomic<uint64_t> gsIdleNs{0};
 
+	//Breakdown of the emulation (EE) thread's work
+	inline std::atomic<uint64_t> eeCpuNs{0}; //EE (R5900) code execution
+	inline std::atomic<uint64_t> vu0Ns{0};   //VU0 execution
+	inline std::atomic<uint64_t> vu1Ns{0};   //VU1 execution (most 3D geometry work)
+	inline std::atomic<uint64_t> iopNs{0};   //IOP execution
+	inline std::atomic<uint64_t> spuNs{0};   //SPU2 (sound) rendering
+
+	//Guest side EE idle detection (in EE cycles): how much of the PS2 CPU time
+	//the game spent in a detected idle loop
+	inline std::atomic<uint64_t> eeGuestIdleTicks{0};
+	inline std::atomic<uint64_t> eeGuestTotalTicks{0};
+
 	class CScopedTimer
 	{
 	public:

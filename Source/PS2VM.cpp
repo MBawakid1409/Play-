@@ -722,16 +722,28 @@ void CPS2VM::UpdateEe()
 
 	while(m_eeExecutionTicks > 0)
 	{
-		int executed = m_ee->ExecuteCpu(m_singleStepEe ? 1 : m_eeExecutionTicks);
+		int executed = 0;
+		{
+			PerfCounters::CScopedTimer eeTimer(PerfCounters::eeCpuNs);
+			executed = m_ee->ExecuteCpu(m_singleStepEe ? 1 : m_eeExecutionTicks);
+		}
 		if(m_ee->IsCpuIdle())
 		{
 			m_cpuUtilisation.eeIdleTicks += (m_eeExecutionTicks - executed);
+			PerfCounters::eeGuestIdleTicks += (m_eeExecutionTicks - executed);
 			executed = m_eeExecutionTicks;
 		}
 		m_cpuUtilisation.eeTotalTicks += executed;
+		PerfCounters::eeGuestTotalTicks += executed;
 
-		m_ee->m_vpu0->Execute(m_singleStepVu0 ? 1 : executed);
-		m_ee->m_vpu1->Execute(m_singleStepVu1 ? 1 : executed);
+		{
+			PerfCounters::CScopedTimer vu0Timer(PerfCounters::vu0Ns);
+			m_ee->m_vpu0->Execute(m_singleStepVu0 ? 1 : executed);
+		}
+		{
+			PerfCounters::CScopedTimer vu1Timer(PerfCounters::vu1Ns);
+			m_ee->m_vpu1->Execute(m_singleStepVu1 ? 1 : executed);
+		}
 
 		m_eeExecutionTicks -= executed;
 		m_spuUpdateTicks -= (static_cast<int64>(executed) << SPU_UPDATE_TICKS_PRECISION);
@@ -754,7 +766,11 @@ void CPS2VM::UpdateIop()
 
 	while(m_iopExecutionTicks > 0)
 	{
-		int executed = m_iop->ExecuteCpu(m_singleStepIop ? 1 : m_iopExecutionTicks);
+		int executed = 0;
+		{
+			PerfCounters::CScopedTimer iopTimer(PerfCounters::iopNs);
+			executed = m_iop->ExecuteCpu(m_singleStepIop ? 1 : m_iopExecutionTicks);
+		}
 		if(m_iop->IsCpuIdle())
 		{
 			m_cpuUtilisation.iopIdleTicks += (m_iopExecutionTicks - executed);
@@ -777,6 +793,8 @@ void CPS2VM::UpdateSpu()
 #ifdef PROFILE
 	CProfilerZone profilerZone(m_spuProfilerZone);
 #endif
+
+	PerfCounters::CScopedTimer spuTimer(PerfCounters::spuNs);
 
 	unsigned int blockOffset = (BLOCK_SIZE * m_currentSpuBlock);
 	int16* samplesSpu0 = m_samples + blockOffset;

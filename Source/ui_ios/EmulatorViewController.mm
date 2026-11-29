@@ -344,6 +344,13 @@ CPS2VM::NewFrameEvent::Connection g_newFrameConnection;
 	PerfCounters::eeLimiterWaitNs.exchange(0);
 	PerfCounters::eeGsSyncWaitNs.exchange(0);
 	PerfCounters::gsIdleNs.exchange(0);
+	PerfCounters::eeCpuNs.exchange(0);
+	PerfCounters::vu0Ns.exchange(0);
+	PerfCounters::vu1Ns.exchange(0);
+	PerfCounters::iopNs.exchange(0);
+	PerfCounters::spuNs.exchange(0);
+	PerfCounters::eeGuestIdleTicks.exchange(0);
+	PerfCounters::eeGuestTotalTicks.exchange(0);
 	g_lastPerfSampleTime = std::chrono::steady_clock::now();
 
 #ifdef PROFILE
@@ -381,8 +388,25 @@ CPS2VM::NewFrameEvent::Connection g_newFrameConnection;
 	int eeWaitGs = toPercent(gsSyncNs);
 	int gsBusy = 100 - toPercent(gsIdleNs);
 
-	NSString* text = [NSString stringWithFormat:@" %d f/s, %d dc/f \n EE thread: %d%% busy (waiting GS %d%%) \n GS thread: %d%% busy ",
-	                                            frames, dcpf, eeBusy, eeWaitGs, gsBusy];
+	//Breakdown of the EE thread's work
+	int eeCpuPct = toPercent(static_cast<double>(PerfCounters::eeCpuNs.exchange(0)));
+	int vu0Pct = toPercent(static_cast<double>(PerfCounters::vu0Ns.exchange(0)));
+	int vu1Pct = toPercent(static_cast<double>(PerfCounters::vu1Ns.exchange(0)));
+	int iopPct = toPercent(static_cast<double>(PerfCounters::iopNs.exchange(0)));
+	int spuPct = toPercent(static_cast<double>(PerfCounters::spuNs.exchange(0)));
+	int otherPct = std::max(0, eeBusy - (eeCpuPct + vu0Pct + vu1Pct + iopPct + spuPct));
+
+	//Guest idle: share of PS2 CPU cycles spent in a detected idle loop
+	double guestIdle = static_cast<double>(PerfCounters::eeGuestIdleTicks.exchange(0));
+	double guestTotal = static_cast<double>(PerfCounters::eeGuestTotalTicks.exchange(0));
+	int guestIdlePct = (guestTotal > 0) ? std::clamp(static_cast<int>(guestIdle * 100.0 / guestTotal + 0.5), 0, 100) : 0;
+
+	NSString* text = [NSString stringWithFormat:@" %d f/s, %d dc/f \n EE thread: %d%% busy (waiting GS %d%%) \n GS thread: %d%% busy "
+	                                             "\n EE %d%% | VU1 %d%% | VU0 %d%% | IOP %d%% | SPU %d%% | other %d%% "
+	                                             "\n Game idle (detected): %d%% ",
+	                                            frames, dcpf, eeBusy, eeWaitGs, gsBusy,
+	                                            eeCpuPct, vu1Pct, vu0Pct, iopPct, spuPct, otherPct,
+	                                            guestIdlePct];
 #ifdef HAS_GSH_VULKAN
 	if(CAppConfig::GetInstance().GetPreferenceInteger(PREFERENCE_VIDEO_GS_HANDLER) == PREFERENCE_VALUE_VIDEO_GS_HANDLER_VULKAN)
 	{
