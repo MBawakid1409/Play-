@@ -450,6 +450,27 @@ void CGSH_Vulkan::CreateDevice(VkPhysicalDevice physicalDevice)
 	enabledExtensions.push_back(VK_EXT_FRAGMENT_SHADER_INTERLOCK_EXTENSION_NAME);
 #endif
 
+#ifdef __APPLE__
+	//VK_EXT_metal_objects allows us to access the underlying Metal objects (used by MetalFX upscaler)
+	m_context->metalObjectsSupported = false;
+	if(m_context->presentUpscaler)
+	{
+		uint32 extensionCount = 0;
+		m_instance.vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &extensionCount, nullptr);
+		std::vector<VkExtensionProperties> extensionProperties(extensionCount);
+		m_instance.vkEnumerateDeviceExtensionProperties(physicalDevice, nullptr, &extensionCount, extensionProperties.data());
+		for(const auto& extensionProperty : extensionProperties)
+		{
+			if(!strcmp(extensionProperty.extensionName, "VK_EXT_metal_objects"))
+			{
+				m_context->metalObjectsSupported = true;
+				enabledExtensions.push_back("VK_EXT_metal_objects");
+				break;
+			}
+		}
+	}
+#endif
+
 	std::vector<const char*> enabledLayers;
 
 	Framework::Vulkan::CStructChain createDeviceStructs;

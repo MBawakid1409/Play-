@@ -1,6 +1,7 @@
 #include <cassert>
 #include "GSH_VulkaniOS.h"
 #include "vulkan/Loader.h"
+#include "MetalFXUpscaler.h"
 
 CGSH_VulkaniOS::CGSH_VulkaniOS(CAMetalLayer* layer)
     : m_layer(layer)
@@ -21,7 +22,14 @@ void CGSH_VulkaniOS::InitializeImpl()
 	auto result = m_instance.vkCreateIOSSurfaceMVK(m_instance, &surfaceCreateInfo, nullptr, &m_context->surface);
 	CHECKVULKANERROR(result);
 
+	m_context->presentUpscaler = MetalFXUpscaler_Create();
+
 	CGSH_Vulkan::InitializeImpl();
+
+	if(!m_context->metalObjectsSupported)
+	{
+		MetalFXUpscaler_SetStatus(METALFX_STATUS_NO_METAL_OBJECTS);
+	}
 
 	{
 		CGSize drawableSize = m_layer.drawableSize;

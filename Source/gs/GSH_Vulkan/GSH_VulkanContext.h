@@ -16,6 +16,30 @@
 
 namespace GSH_Vulkan
 {
+	//Optional hook used to upscale the final presented frame with a platform specific
+	//upscaler (ex.: MetalFX on Apple platforms). Upscale is called while the GPU is idle
+	//with respect to the input/output images (both in VK_IMAGE_LAYOUT_GENERAL).
+	class IPresentUpscaler
+	{
+	public:
+		virtual ~IPresentUpscaler() = default;
+
+		//Returns true if the upscaler should be used for the current frame
+		virtual bool IsEnabled() = 0;
+
+		//Format the output image must use
+		virtual VkFormat GetOutputFormat() const
+		{
+			return VK_FORMAT_R8G8B8A8_UNORM;
+		}
+
+		//Returns false if upscaling failed (caller will fallback to bilinear scaling)
+		virtual bool Upscale(VkDevice, PFN_vkGetDeviceProcAddr,
+		                     VkImage inputImage, VkFormat inputFormat, uint32 inputWidth, uint32 inputHeight,
+		                     VkImage outputImage, VkFormat outputFormat, uint32 outputWidth, uint32 outputHeight) = 0;
+	};
+	typedef std::shared_ptr<IPresentUpscaler> PresentUpscalerPtr;
+
 	class CContext
 	{
 	public:
@@ -25,6 +49,8 @@ namespace GSH_Vulkan
 		Framework::Vulkan::CAnnotations<GSH_VULKAN_USE_ANNOTATIONS> annotations;
 		VkSurfaceKHR surface = VK_NULL_HANDLE;
 		VkSurfaceFormatKHR surfaceFormat = {VK_FORMAT_UNDEFINED, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+		PresentUpscalerPtr presentUpscaler;
+		bool metalObjectsSupported = false;
 		VkDeviceSize storageBufferAlignment = 0;
 		uint32 computeWorkgroupInvocations = 0;
 		Framework::Vulkan::CCommandBufferPool commandBufferPool;

@@ -150,8 +150,8 @@ set(OSX_RES
 )
 
 if(USE_GSH_VULKAN)
-	list(APPEND OSX_SOURCES GSH_VulkaniOS.cpp)
-	list(APPEND OSX_HEADERS GSH_VulkaniOS.h)
+	list(APPEND OSX_SOURCES GSH_VulkaniOS.cpp MetalFXUpscaler.mm)
+	list(APPEND OSX_HEADERS GSH_VulkaniOS.h MetalFXUpscaler.h)
 endif()
 
 # Add our Executable
@@ -165,6 +165,10 @@ target_link_libraries(Play ${GAMECONTROLLER_LIBRARY})
 target_link_libraries(Play ${QUARTZCORE_LIBRARY})
 target_link_libraries(Play ${IMAGEIO_LIBRARY})
 target_link_libraries(Play ${UI_IOS_PROJECT_LIBS} "-ObjC -lsqlite3 -framework OpenAL")
+if(USE_GSH_VULKAN)
+	# MetalFX is only available on iOS 16+, weak link it so the app still runs on older versions
+	target_link_libraries(Play "-framework Metal" "-weak_framework MetalFX")
+endif()
 
 target_compile_definitions(Play PRIVATE ${UI_IOS_DEFINITIONS_LIST})
 

@@ -5,6 +5,7 @@
 #include "GSH_VulkanPipelineCache.h"
 #include "vulkan/ShaderModule.h"
 #include "vulkan/Buffer.h"
+#include "vulkan/Image.h"
 
 namespace GSH_Vulkan
 {
@@ -69,6 +70,13 @@ namespace GSH_Vulkan
 		};
 
 		void UpdateBackbuffer(uint32, const SWAPCHAIN_SEMAPHORES&, const CGSHandler::DISPLAY_INFO&);
+		bool CanUseUpscaler(const CGSHandler::DISPLAY_INFO&);
+		void UpdateBackbufferUpscaled(uint32, const SWAPCHAIN_SEMAPHORES&, const CGSHandler::DISPLAY_INFO&);
+		void RecordDisplayLayers(VkCommandBuffer, const CGSHandler::DISPLAY_INFO&);
+		void PrepareUpscaleInput(uint32, uint32);
+		void PrepareUpscaleOutput(uint32, uint32);
+		void DestroyUpscaleResources();
+		void CreateOffscreenRenderPass();
 		PRESENT_COMMANDBUFFER PrepareCommandBuffer();
 		VkDescriptorSet PrepareDescriptorSet(VkDescriptorSetLayout, uint32);
 
@@ -98,6 +106,19 @@ namespace GSH_Vulkan
 		bool m_swapChainValid = false;
 		CGSHandler::PRESENTATION_VIEWPORT m_presentationViewport;
 		VkRenderPass m_renderPass = VK_NULL_HANDLE;
+
+		//Upscaler support (ex.: MetalFX)
+		bool m_swapChainSupportsTransfer = false;
+		VkRenderPass m_offscreenRenderPass = VK_NULL_HANDLE;
+		Framework::Vulkan::CImage m_upscaleInputImage;
+		VkImageView m_upscaleInputImageView = VK_NULL_HANDLE;
+		VkFramebuffer m_upscaleInputFramebuffer = VK_NULL_HANDLE;
+		uint32 m_upscaleInputWidth = 0;
+		uint32 m_upscaleInputHeight = 0;
+		Framework::Vulkan::CImage m_upscaleOutputImage;
+		VkFormat m_upscaleOutputFormat = VK_FORMAT_UNDEFINED;
+		uint32 m_upscaleOutputWidth = 0;
+		uint32 m_upscaleOutputHeight = 0;
 		Framework::Vulkan::CBuffer m_vertexBuffer;
 		PresentCommandBufferArray m_presentCommandBuffers;
 		PipelineCache m_pipelineCache;

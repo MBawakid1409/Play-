@@ -10,6 +10,7 @@
 #include "GSH_OpenGLiOS.h"
 #ifdef HAS_GSH_VULKAN
 #include "GSH_VulkaniOS.h"
+#include "MetalFXUpscaler.h"
 #endif
 #include "../ui_shared/BootableUtils.h"
 #include "PH_Generic.h"
@@ -37,6 +38,9 @@ CPS2VM::NewFrameEvent::Connection g_newFrameConnection;
 	CAppConfig::GetInstance().RegisterPreferenceInteger(PREFERENCE_UI_VIRTUALPADOPACITY, 100);
 	CAppConfig::GetInstance().RegisterPreferenceBoolean(PREFERENCE_UI_HIDEVIRTUALPAD_CONTROLLER_CONNECTED, true);
 	CAppConfig::GetInstance().RegisterPreferenceBoolean(PREFERENCE_UI_VIRTUALPAD_HAPTICFEEDBACK, true);
+#ifdef HAS_GSH_VULKAN
+	CAppConfig::GetInstance().RegisterPreferenceBoolean(PREFERENCE_VIDEO_METALFX_ENABLED, true);
+#endif
 }
 
 - (void)viewDidLoad
@@ -405,6 +409,24 @@ CPS2VM::NewFrameEvent::Connection g_newFrameConnection;
 		            }];
 		[alert addAction:action];
 	}
+
+#ifdef HAS_GSH_VULKAN
+	//MetalFX upscaling toggle (Vulkan renderer only)
+	if(CAppConfig::GetInstance().GetPreferenceInteger(PREFERENCE_VIDEO_GS_HANDLER) == PREFERENCE_VALUE_VIDEO_GS_HANDLER_VULKAN)
+	{
+		bool metalFxEnabled = CAppConfig::GetInstance().GetPreferenceBoolean(PREFERENCE_VIDEO_METALFX_ENABLED);
+		NSString* title = [NSString stringWithFormat:@"MetalFX Upscaling: %s (tap to turn %@)",
+		                                             MetalFXUpscaler_GetStatusString(), metalFxEnabled ? @"off" : @"on"];
+		UIAlertAction* action = [UIAlertAction
+		    actionWithTitle:title
+		              style:UIAlertActionStyleDefault
+		            handler:^(UIAlertAction*) {
+			          CAppConfig::GetInstance().SetPreferenceBoolean(PREFERENCE_VIDEO_METALFX_ENABLED, !metalFxEnabled);
+			          CAppConfig::GetInstance().Save();
+		            }];
+		[alert addAction:action];
+	}
+#endif
 
 	//Settings
 	{
