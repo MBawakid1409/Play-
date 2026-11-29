@@ -4,6 +4,8 @@
 #include "EeBasicBlock.h"
 #include "MA_EE.h"
 #include "xxhash.h"
+#include "../PerfCounters.h"
+#include "../EmuTweaks.h"
 
 #if defined(__unix__) || defined(__ANDROID__) || defined(__APPLE__)
 #include <sys/mman.h>
@@ -145,6 +147,9 @@ void CEeExecutor::ClearActiveBlocksInRange(uint32 start, uint32 end, bool execut
 
 BasicBlockPtr CEeExecutor::BlockFactory(CMIPS& context, uint32 start, uint32 end)
 {
+	PerfCounters::CZoneScope jitZone(PerfCounters::ZONE_EEJIT);
+	PerfCounters::eeBlocksCreated++;
+
 	uint32 blockSize = (end - start) + 4;
 
 	//Kernel area is below 0x100000 and isn't protected. Some games will write code in there
@@ -228,6 +233,7 @@ BasicBlockPtr CEeExecutor::BlockFactory(CMIPS& context, uint32 start, uint32 end
 	}
 
 	result->Compile();
+	PerfCounters::eeBlocksCompiled++;
 	if(isCacheableBlock)
 	{
 		m_cachedBlocks.insert(std::make_pair(blockKey, result));
@@ -240,6 +246,7 @@ bool CEeExecutor::HandleAccessFault(intptr_t ptr)
 	ptrdiff_t addr = reinterpret_cast<uint8*>(ptr) - m_ram;
 	if(addr >= 0 && addr < PS2::EE_RAM_SIZE)
 	{
+		PerfCounters::eeWriteFaults++;
 		addr &= ~(m_pageSize - 1);
 		ClearActiveBlocksInRange(addr, addr + m_pageSize, true);
 		return true;
@@ -252,6 +259,11 @@ void CEeExecutor::SetMemoryProtected(void* addr, size_t size, bool protect)
 #ifdef DISABLE_PROTECTION
 	return;
 #endif
+
+	if(protect && EmuTweaks::eeCodeProtectionDisabled)
+	{
+		return;
+	}
 
 #if defined(_WIN32)
 	DWORD oldProtect = 0;

@@ -26,6 +26,7 @@ namespace PerfCounters
 		ZONE_IOP,     //IOP code execution
 		ZONE_SPU,     //SPU2 (sound) rendering
 		ZONE_DEVICES, //DMA, VIF, GIF, IPU, timers, SIF...
+		ZONE_EEJIT,   //EE block creation/compilation
 		ZONE_COUNT
 	};
 
@@ -74,6 +75,11 @@ namespace PerfCounters
 	//the game spent in a detected idle loop
 	inline std::atomic<uint64_t> eeGuestIdleTicks{0};
 	inline std::atomic<uint64_t> eeGuestTotalTicks{0};
+
+	//EE code cache activity
+	inline std::atomic<uint64_t> eeWriteFaults{0};   //Writes to write-protected (code) pages
+	inline std::atomic<uint64_t> eeBlocksCreated{0}; //Blocks (re)created after invalidation
+	inline std::atomic<uint64_t> eeBlocksCompiled{0}; //Blocks actually compiled (not found in cache)
 
 	class CScopedTimer
 	{

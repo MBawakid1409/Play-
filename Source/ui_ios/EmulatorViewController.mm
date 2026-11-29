@@ -18,6 +18,7 @@
 #include "PH_Generic.h"
 #include "sound/SH_OpenAL/SH_OpenAL.h"
 #include "../ui_shared/StatsManager.h"
+#include "../EmuTweaks.h"
 #include "../PerfCounters.h"
 
 CPS2VM* g_virtualMachine = nullptr;
@@ -45,6 +46,8 @@ CPS2VM::NewFrameEvent::Connection g_newFrameConnection;
 #ifdef HAS_GSH_VULKAN
 	CAppConfig::GetInstance().RegisterPreferenceBoolean(PREFERENCE_VIDEO_METALFX_ENABLED, true);
 #endif
+	CAppConfig::GetInstance().RegisterPreferenceBoolean(PREFERENCE_EE_CODEPROTECTION_DISABLED, false);
+	EmuTweaks::eeCodeProtectionDisabled = CAppConfig::GetInstance().GetPreferenceBoolean(PREFERENCE_EE_CODEPROTECTION_DISABLED);
 }
 
 - (void)viewDidLoad
@@ -397,7 +400,16 @@ CPS2VM::NewFrameEvent::Connection g_newFrameConnection;
 	int iopPct = zonePercent(PerfCounters::ZONE_IOP);
 	int spuPct = zonePercent(PerfCounters::ZONE_SPU);
 	int devicesPct = zonePercent(PerfCounters::ZONE_DEVICES);
-	int otherPct = std::max(0, eeBusy - (eeCpuPct + vu0Pct + vu1Pct + iopPct + spuPct + devicesPct));
+	int jitPct = zonePercent(PerfCounters::ZONE_EEJIT);
+	double elapsedSec = elapsedNs / 1e9;
+	auto perSecond = [elapsedSec](std::atomic<uint64_t>& counter) {
+		double value = static_cast<double>(counter.exchange(0));
+		return (elapsedSec > 0) ? static_cast<int>(value / elapsedSec + 0.5) : 0;
+	};
+	int writeFaultsPerSec = perSecond(PerfCounters::eeWriteFaults);
+	int blocksCreatedPerSec = perSecond(PerfCounters::eeBlocksCreated);
+	int blocksCompiledPerSec = perSecond(PerfCounters::eeBlocksCompiled);
+	int otherPct = std::max(0, eeBusy - (eeCpuPct + vu0Pct + vu1Pct + iopPct + spuPct + devicesPct + jitPct));
 
 	//Guest idle: share of PS2 CPU cycles spent in a detected idle loop
 	double guestIdle = static_cast<double>(PerfCounters::eeGuestIdleTicks.exchange(0));
@@ -406,10 +418,12 @@ CPS2VM::NewFrameEvent::Connection g_newFrameConnection;
 
 	NSString* text = [NSString stringWithFormat:@" %d f/s, %d dc/f \n EE thread: %d%% busy (waiting GS %d%%) \n GS thread: %d%% busy "
 	                                             "\n EE %d%% | VU1 %d%% | VU0 %d%% | IOP %d%% | SPU %d%% | DMA/dev %d%% | other %d%% "
-	                                             "\n Game idle (detected): %d%% ",
+	                                             "\n Game idle (detected): %d%% "
+	                                             "\n Code faults: %d/s | Blocks: %d/s (compiled %d/s) | JIT %d%% ",
 	                                            frames, dcpf, eeBusy, eeWaitGs, gsBusy,
 	                                            eeCpuPct, vu1Pct, vu0Pct, iopPct, spuPct, devicesPct, otherPct,
-	                                            guestIdlePct];
+	                                            guestIdlePct,
+	                                            writeFaultsPerSec, blocksCreatedPerSec, blocksCompiledPerSec, jitPct];
 #ifdef HAS_GSH_VULKAN
 	if(CAppConfig::GetInstance().GetPreferenceInteger(PREFERENCE_VIDEO_GS_HANDLER) == PREFERENCE_VALUE_VIDEO_GS_HANDLER_VULKAN)
 	{
@@ -469,6 +483,22 @@ CPS2VM::NewFrameEvent::Connection g_newFrameConnection;
 		              style:UIAlertActionStyleDefault
 		            handler:^(UIAlertAction*) {
 			          [self onSaveStateButtonClick];
+		            }];
+		[alert addAction:action];
+	}
+
+	//Experimental: disable EE code write-protection (fewer page faults, but self-modifying code isn't detected)
+	{
+		bool protectionDisabled = CAppConfig::GetInstance().GetPreferenceBoolean(PREFERENCE_EE_CODEPROTECTION_DISABLED);
+		NSString* title = [NSString stringWithFormat:@"Code Protection (SMC): %@ (tap to turn %@)",
+		                                             protectionDisabled ? @"Off - faster, experimental" : @"On", protectionDisabled ? @"on" : @"off"];
+		UIAlertAction* action = [UIAlertAction
+		    actionWithTitle:title
+		              style:UIAlertActionStyleDefault
+		            handler:^(UIAlertAction*) {
+			          CAppConfig::GetInstance().SetPreferenceBoolean(PREFERENCE_EE_CODEPROTECTION_DISABLED, !protectionDisabled);
+			          CAppConfig::GetInstance().Save();
+			          EmuTweaks::eeCodeProtectionDisabled = !protectionDisabled;
 		            }];
 		[alert addAction:action];
 	}

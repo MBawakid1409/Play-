@@ -14,3 +14,4 @@
 #define PREFERENCE_VALUE_VIDEO_GS_HANDLER_VULKAN 1
 
 #define PREFERENCE_ALTSTORE_JIT_ENABLED "altstore.jit.enabled"
+#define PREFERENCE_EE_CODEPROTECTION_DISABLED ("ee.codeprotection.disabled")
